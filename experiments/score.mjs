@@ -18,7 +18,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // Fixture source: the ScopeFolio (Rust) repository. Sibling checkout
 // by default; override with SCOPEFOLIO_DIR when the two repos are not
 // side by side.
-const ROOT = process.env.SCOPEFOLIO_DIR ? resolve(process.env.SCOPEFOLIO_DIR) : resolve(HERE, "..", "ScopeFolio");
+const ROOT = process.env.SCOPEFOLIO_DIR ? resolve(process.env.SCOPEFOLIO_DIR) : resolve(HERE, "..", "..", "ScopeFolio");
 
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) {

@@ -1,0 +1,29 @@
+{
+  "arm": "scopefolio",
+  "task": "T4",
+  "rep": 3,
+  "provider": "mx-vllm",
+  "modelId": "Muse-Glimmer-1.5-30B-NVFP4",
+  "sessionFile": "2026-12-30T15-27-55-649Z_scopefolio-T4-rep3.jsonl",
+  "turns": 4,
+  "readCalls": 2,
+  "scopefolioCalls": 0,
+  "grepCalls": 1,
+  "wholeFileReads": 0,
+  "dupReads": 0,
+  "readCoveredTarget": false,
+  "firstEditHit": false,
+  "firstEditTool": null,
+  "editErrors": 0,
+  "readChars": 2543,
+  "grepChars": 7154,
+  "usageInput": 6862,
+  "usageOutput": 529,
+  "completion": true,
+  "gt": {
+    "file": "src/partition.rs",
+    "line": 39
+  },
+  "fixtureDir": "C:\\Users\\z440\\Desktop\\MyDevEnv\\wd\\projects\\pi-scopefolio\\experiments\\fixtures\\scopefolio-T4-rep3",
+  "timestamp": "2026-12-30T15:28:19.192Z"
+}

@@ -127,6 +127,18 @@ anchor ownership stays with the edit tool.
 * Context retention (pinning, re-read budgets) — a harness concern
 * Binary or non-UTF-8 files
 
+## 8. Usage log (development phase)
+
+The extension MUST append one JSON line per call to a local
+usage log (default `~/.pi/agent/scopefolio-usage.jsonl`,
+override `SCOPEFOLIO_LOG_FILE`, disable `SCOPEFOLIO_LOG=off`).
+Records MUST contain call metadata only (mode, requested
+line/span, returned range, parameters, outcome, duration) and
+MUST NOT contain file content, prompts, or transcripts. The log
+MUST NOT be transmitted anywhere. Logging failures MUST NOT
+affect the read. The core MUST remain stateless; logging is an
+extension concern only.
+
 ## 7. Guarantees
 
 1. Every returned scope contains the requested target line (or

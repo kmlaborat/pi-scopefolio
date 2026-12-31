@@ -80,6 +80,16 @@ npm test             # node:test suites (geometry, scope, render, file I/O)
 npm run typecheck    # tsc --noEmit
 ```
 
+## Usage log (local only)
+
+While the default `offset_ratio` for span mode is still being
+calibrated, every `scopefolio_read` call appends one JSON line
+(mode, requested line/span, returned range, parameters, outcome)
+to `~/.pi/agent/scopefolio-usage.jsonl`. Nothing leaves the
+machine and file content is never recorded. Override with
+`SCOPEFOLIO_LOG_FILE`, disable with `SCOPEFOLIO_LOG=off`.
+Aggregate with `node tools/summarize-usage.mjs`.
+
 ## Documents
 
 | Document | Description |

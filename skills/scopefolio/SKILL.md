@@ -47,11 +47,22 @@ edit with the appropriate tool (below)
 ```
 scopefolio_read(
   file: path to the file,
-  line: target line number (1-based, from `grep`),
+  line: target line number (1-based, from `grep`),   # single-line mode
+  # OR
+  span: [start, end],                                 # multi-line mode:
+  #   estimated span (1-based, inclusive); returns the span expanded by
+  #   floor(offset_ratio * partition_lines) on each side. `line` and
+  #   `span` are mutually exclusive.
   partition_lines: target leaf size (optional, default 400),
-  offset_ratio: contextual expansion ratio (optional, default 0)
+  offset_ratio: expansion ratio (optional, default 0)
 )
 ```
+
+Multi-line mode is for when `grep` shows an approximate span
+rather than a single target line: pass the span as estimated and
+let the buffer absorb the uncertainty. Keep the default
+`offset_ratio = 0` unless the task calls for slack — the buffer
+default is still being calibrated.
 
 Output:
 

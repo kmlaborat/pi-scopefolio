@@ -11,6 +11,8 @@ import {
   leafCount,
   leafInterval,
   readFileScope,
+  readFileSpan,
+  readSpan,
   readScope,
   render,
 } from "../src/core/index.ts";
@@ -170,5 +172,58 @@ describe("readFileScope", () => {
       readFileScope(path, 1, 400, 0),
       (e: unknown) => e instanceof ScopeFolioError && e.code === "IO_ERROR",
     );
+  });
+});
+
+describe("readSpan (multi-line mode)", () => {
+  it("returns the exact span without a buffer", () => {
+    const r = readSpan(numbered(1000), 100, 200, 400, 0);
+    assert.deepEqual([r.startLine, r.endLine], [100, 200]);
+    assert.equal(r.content, Array.from({ length: 101 }, (_, i) => String(100 + i)).join("\n") + "\n");
+  });
+
+  it("buffer expands both sides by floor(r * t)", () => {
+    const r = readSpan(numbered(1000), 330, 340, 400, 0.05);
+    assert.deepEqual([r.startLine, r.endLine], [310, 360]);
+  });
+
+  it("clamps at file bounds", () => {
+    assert.deepEqual(
+      [readSpan(numbered(1000), 1, 5, 400, 0.1).startLine, readSpan(numbered(1000), 1, 5, 400, 0.1).endLine],
+      [1, 45],
+    );
+    assert.deepEqual(
+      [readSpan(numbered(1000), 995, 1000, 400, 0.1).startLine, readSpan(numbered(1000), 995, 1000, 400, 0.1).endLine],
+      [955, 1000],
+    );
+  });
+
+  it("degenerate span is not a leaf", () => {
+    assert.deepEqual(
+      [readSpan(numbered(1000), 500, 500, 400, 0.1).startLine, readSpan(numbered(1000), 500, 500, 400, 0.1).endLine],
+      [460, 540],
+    );
+  });
+
+  it("invalid spans throw INVALID_SPAN; config errors take precedence", () => {
+    const bad = (fn: () => unknown, code: string) => {
+      assert.throws(fn, (e: unknown) => e instanceof ScopeFolioError && e.code === code);
+    };
+    bad(() => readSpan(numbered(1000), 0, 5, 400, 0), "INVALID_SPAN");
+    bad(() => readSpan(numbered(1000), 1, 1001, 400, 0), "INVALID_SPAN");
+    bad(() => readSpan(numbered(1000), 10, 5, 400, 0), "INVALID_SPAN");
+    bad(() => readSpan(numbered(1000), 0, 9, 0, 0), "INVALID_PARTITION_LINES");
+  });
+
+  it("readFileSpan reads a span from disk", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-scopefolio-span-"));
+    try {
+      const path = join(dir, "big.txt");
+      await writeFile(path, numbered(1000));
+      const r = await readFileSpan(path, 330, 340, 400, 0.05);
+      assert.deepEqual([r.startLine, r.endLine], [310, 360]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

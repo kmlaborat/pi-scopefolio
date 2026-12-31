@@ -170,13 +170,8 @@ export function readScope(
  * reference (SPEC §18): `FILE_NOT_FOUND`, `INVALID_LINE`,
  * `INVALID_PARTITION_LINES`, `INVALID_OFFSET_RATIO`, `IO_ERROR: ...`.
  */
-export async function readFileScope(
-  filePath: string,
-  line: number,
-  partitionLines: number = DEFAULT_PARTITION_LINES,
-  offsetRatio: number = DEFAULT_OFFSET_RATIO,
-): Promise<ReadResult> {
-  validateConfig(partitionLines, offsetRatio);
+/** Load a file and decode it as UTF-8 (fatal on invalid UTF-8). */
+async function loadText(filePath: string): Promise<string> {
   let raw: Buffer;
   try {
     raw = await readFile(filePath);
@@ -189,13 +184,59 @@ export async function readFileScope(
       `IO_ERROR: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    return new TextDecoder("utf-8", { fatal: true }).decode(raw);
   } catch {
     throw new ScopeFolioError("IO_ERROR", "IO_ERROR: invalid UTF-8");
   }
-  return readScope(text, line, partitionLines, offsetRatio);
+}
+
+export async function readFileScope(
+  filePath: string,
+  line: number,
+  partitionLines: number = DEFAULT_PARTITION_LINES,
+  offsetRatio: number = DEFAULT_OFFSET_RATIO,
+): Promise<ReadResult> {
+  validateConfig(partitionLines, offsetRatio);
+  return readScope(await loadText(filePath), line, partitionLines, offsetRatio);
+}
+
+/**
+ * Read a span `[start, end]` from decoded UTF-8 text (multi-line
+ * mode, SPEC_v0.3.0-DRAFT §2): `[start - o, end + o]` clamped,
+ * where `o = floor(offsetRatio * partitionLines)` — Model A, a
+ * symmetric buffer in leaf-size units, independent of file size.
+ * A degenerate span `[line, line]` returns `[line - o, line + o]`,
+ * NOT the leaf. The span MUST be validated after loading.
+ */
+export function readSpan(
+  text: string,
+  start: number,
+  end: number,
+  partitionLines: number = DEFAULT_PARTITION_LINES,
+  offsetRatio: number = DEFAULT_OFFSET_RATIO,
+): ReadResult {
+  validateConfig(partitionLines, offsetRatio);
+  const lineMap = buildLineMap(text);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end > lineMap.lineCount || start > end) {
+    throw new ScopeFolioError("INVALID_SPAN");
+  }
+  const offset = Math.floor(partitionLines * offsetRatio);
+  const startLine = Math.max(1, start - offset);
+  const endLine = Math.min(lineMap.lineCount, end + offset);
+  return { startLine, endLine, content: text.slice(lineMap.starts[startLine - 1], lineMap.ends[endLine - 1]) };
+}
+
+/** Read a span from a file on disk (multi-line mode). */
+export async function readFileSpan(
+  filePath: string,
+  start: number,
+  end: number,
+  partitionLines: number = DEFAULT_PARTITION_LINES,
+  offsetRatio: number = DEFAULT_OFFSET_RATIO,
+): Promise<ReadResult> {
+  validateConfig(partitionLines, offsetRatio);
+  return readSpan(await loadText(filePath), start, end, partitionLines, offsetRatio);
 }
 
 /**

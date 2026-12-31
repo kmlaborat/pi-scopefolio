@@ -25,6 +25,7 @@ import {
   DEFAULT_PARTITION_LINES,
   ScopeFolioError,
   readFileScope,
+  readFileSpan,
   render,
 } from "../../src/core/index.ts";
 
@@ -70,7 +71,7 @@ export default function (pi: ExtensionAPI) {
     name: "scopefolio_read",
     label: "ScopeFolio Read",
     description:
-      "Return the deterministic ScopeFolio scope around a target line: the even-split leaf (default target 400 lines) containing the line, rendered as numbered lines. Use after `grep` has located a line when you need its local context without choosing a read range yourself. Read-only: it returns no anchors and cannot edit.",
+      "Return the deterministic ScopeFolio scope around a target line, or for an estimated span: single-line mode returns the even-split leaf (default target 400 lines) containing the line; multi-line mode (span: [start, end]) returns the span expanded by floor(offset_ratio * partition_lines) on each side. Use after `grep` has located a line/span when you need its local context without choosing a read range yourself. Read-only: it returns no anchors and cannot edit.",
     promptSnippet: "Read the appropriate scope around a line located by grep",
     promptGuidelines: [
       "Use scopefolio_read after `grep` identifies a target line, instead of guessing a `read` offset/limit or reading the whole file.",
@@ -93,6 +94,13 @@ export default function (pi: ExtensionAPI) {
           minimum: 1,
           description: "Target line number (1-based), as identified by `grep`.",
         },
+        span: {
+          type: "array",
+          items: { type: "integer", minimum: 1 },
+          minItems: 2,
+          maxItems: 2,
+          description: "Multi-line mode: estimated span [start, end] (1-based, inclusive). Mutually exclusive with `line`; returns the span expanded by floor(offset_ratio * partition_lines) on each side. `line` is required only when `span` is omitted.",
+        },
         partition_lines: {
           type: "integer",
           minimum: 1,
@@ -105,10 +113,18 @@ export default function (pi: ExtensionAPI) {
             "Contextual expansion: floor(offset_ratio * partition_lines) lines on each side of the leaf. Default 0.",
         },
       },
-      required: ["file", "line"],
+      required: ["file"],
     } as unknown as TSchema,
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const { file, line } = params as { file: string; line: number };
+      const { file } = params as { file: string };
+      const span = (params as { span?: [number, number] }).span;
+      const line = (params as { line?: number }).line;
+      if (span && line !== undefined) {
+        throw new Error("scopefolio_read: `line` and `span` are mutually exclusive");
+      }
+      if (!span && line === undefined) {
+        throw new Error("scopefolio_read: `line` is required when `span` is omitted");
+      }
       const partition_lines =
         (params as { partition_lines?: number }).partition_lines ?? DEFAULT_PARTITION_LINES;
       const offset_ratio =
@@ -118,7 +134,9 @@ export default function (pi: ExtensionAPI) {
       }
       const filePath = await resolveFilePath(file, ctx.cwd);
       try {
-        const result = await readFileScope(filePath, line, partition_lines, offset_ratio);
+        const result = span
+          ? await readFileSpan(filePath, span[0], span[1], partition_lines, offset_ratio)
+          : await readFileScope(filePath, line as number, partition_lines, offset_ratio);
         return {
           content: [{ type: "text", text: render(file, result) }],
           details: {

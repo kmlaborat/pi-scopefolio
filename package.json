@@ -1,6 +1,6 @@
 {
   "name": "pi-scopefolio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ScopeFolio for pi coding agent: deterministic scoped file reading. TypeScript-only port of ScopeFolio v0.2.0 (no external binary). Read counterpart to pi-anchoredit.",
   "keywords": [
     "pi-package"

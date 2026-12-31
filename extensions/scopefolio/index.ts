@@ -110,7 +110,7 @@ export default function (pi: ExtensionAPI) {
           type: "number",
           minimum: 0,
           description:
-            "Contextual expansion: floor(offset_ratio * partition_lines) lines on each side of the leaf. Default 0.",
+            "Expansion: floor(offset_ratio * partition_lines) lines on each side (leaf in single-line mode, span in multi-line mode). Default 0 in single-line mode. Required in multi-line (span) mode — the span buffer default is not yet fixed.",
         },
       },
       required: ["file"],
@@ -128,22 +128,26 @@ export default function (pi: ExtensionAPI) {
       const partition_lines =
         (params as { partition_lines?: number }).partition_lines ?? DEFAULT_PARTITION_LINES;
       const offset_ratio =
-        (params as { offset_ratio?: number }).offset_ratio ?? DEFAULT_OFFSET_RATIO;
+        (params as { offset_ratio?: number }).offset_ratio;
+      if (span && offset_ratio === undefined) {
+        throw new Error("scopefolio_read: offset_ratio is required in span mode (no default yet)");
+      }
+      const effectiveOffsetRatio = offset_ratio ?? DEFAULT_OFFSET_RATIO;
       if (signal?.aborted) {
         throw new Error("scopefolio_read: aborted");
       }
       const filePath = await resolveFilePath(file, ctx.cwd);
       try {
         const result = span
-          ? await readFileSpan(filePath, span[0], span[1], partition_lines, offset_ratio)
-          : await readFileScope(filePath, line as number, partition_lines, offset_ratio);
+          ? await readFileSpan(filePath, span[0], span[1], partition_lines, effectiveOffsetRatio)
+          : await readFileScope(filePath, line as number, partition_lines, effectiveOffsetRatio);
         return {
           content: [{ type: "text", text: render(file, result) }],
           details: {
             start_line: result.startLine,
             end_line: result.endLine,
             partition_lines,
-            offset_ratio,
+            offset_ratio: effectiveOffsetRatio,
           },
         };
       } catch (error) {

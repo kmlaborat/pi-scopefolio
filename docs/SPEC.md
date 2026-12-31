@@ -1,6 +1,6 @@
 # pi-scopefolio Specification
 
-Version: 0.1.0 (Draft)
+Version: 0.2.0 (Draft)
 
 The key words "MUST", "MUST NOT", "SHOULD", and "MAY" are to be
 interpreted as in RFC 2119.
@@ -16,7 +16,7 @@ It exposes a single tool to the LLM:
 
 | Tool | Use |
 | :--- | :--- |
-| `scopefolio_read` | Read the appropriate scope around a located line |
+| `scopefolio_read` | Read the appropriate scope around a located line or an estimated span |
 
 **Recommended workflow:** `grep` to locate a line, then
 `scopefolio_read` for its scope. Editing is done with other tools
@@ -49,7 +49,10 @@ No external binary is required.
    closed-form oracle `j = ceil(line * k / n) - 1` (SPEC §9), which
    the Rust reference proves equivalent to walking the canonical
    binary tree for every line of every file.
-3. Defaults MUST be `partition_lines = 400` and `offset_ratio = 0`.
+3. Defaults MUST be `partition_lines = 400` and, in single-line mode,
+   `offset_ratio = 0`. Multi-line mode MUST NOT inherit a default
+   `offset_ratio` until the buffer default is fixed by measurement;
+   callers MUST pass it explicitly.
 4. The core MUST be stateless and deterministic: same file contents,
    line, `t`, and `r` produce identical output; no persistent
    indexes, caches, hashes, or session state.
@@ -57,25 +60,51 @@ No external binary is required.
    (UTF-8 only; non-UTF-8 input is a deterministic error). Rendering
    adds only the `file:start-end` header and `N | ` line numbers.
 6. Errors MUST use the Rust reference codes (SPEC §18):
-   `FILE_NOT_FOUND`, `INVALID_LINE`, `INVALID_PARTITION_LINES`,
-   `INVALID_OFFSET_RATIO`, `IO_ERROR: ...`. The extension surfaces
-   them prefixed with `scopefolio_read: `.
+   `FILE_NOT_FOUND`, `INVALID_LINE`, `INVALID_SPAN`,
+   `INVALID_PARTITION_LINES`, `INVALID_OFFSET_RATIO`,
+   `IO_ERROR: ...`. The extension surfaces them prefixed with
+   `scopefolio_read: `.
 7. `scopefolio_read` MUST be read-only. It MUST NOT expose `k`,
    boundaries, or partition-tree structure.
 
 ## 4. Extension API
 
-### 4.1 scopefolio_read
+### 4.1 Single-line mode
+
+### 4.1.1 scopefolio_read
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `file` | string | yes | Path to the file (relative to the working directory, or absolute). |
-| `line` | integer ≥ 1 | yes | Target line number (1-based), as identified by `grep`. |
+| `line` | integer ≥ 1 | yes | Target line number (1-based), as identified by `grep`. Mutually exclusive with `span`. |
 | `partition_lines` | integer ≥ 1 | no | Target leaf size. Default 400. |
 | `offset_ratio` | number ≥ 0 | no | Expansion ratio: `floor(offset_ratio * partition_lines)` lines on each side. Default 0. Values > 1 are valid and clamp at the file bounds. |
 
 On success the tool returns the rendered scope as text and
 `details: { start_line, end_line, partition_lines, offset_ratio }`.
+
+### 4.2 Multi-line mode
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `span` | `[start, end]` | yes | Estimated target span (1-based, inclusive). Mutually exclusive with `line`. |
+| `partition_lines` | integer ≥ 1 | no | Buffer scale only: `B = floor(offset_ratio * partition_lines)`. Default 400. |
+| `offset_ratio` | number ≥ 0 | yes | Buffer ratio; no default — see requirement 3. |
+
+The return range is the raw span expanded symmetrically by
+`B`, clamped to `[1, n]`: `[max(1, start - B), min(n, end + B)]`.
+Leaf-union MUST NOT be used (it is discontinuous at leaf boundaries
+and returns up to ~666 lines for a 3-line target).
+Validation order: file read, `t`, `r`, then span (reversed or
+out-of-range spans are `INVALID_SPAN`). The function
+`readSpan` (core) / `readFileSpan` MUST be pure and
+deterministic.
+
+Buffer model (closed, per probes): file-length-proportional A
+(`B = floor(r * t)`) is retained; span-length-proportional B and
+length-adaptive buffers were not supported by the data. The
+default `r` remains OPEN: r = 0.05 gave 93% containment and
+r = 0.1 gave 98% on the widened probe (60 runs).
 
 ## 5. Division of labour
 
@@ -100,7 +129,8 @@ anchor ownership stays with the edit tool.
 
 ## 7. Guarantees
 
-1. Every returned scope contains the requested target line.
+1. Every returned scope contains the requested target line (or
+   the whole requested span, in multi-line mode).
 2. The same input always produces the same range and rendering.
 3. No state is written anywhere by a read.
 4. Files are never modified.

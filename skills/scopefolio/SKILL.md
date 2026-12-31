@@ -38,7 +38,7 @@ edit with the appropriate tool (below)
 - **Do not use it to survey a whole file** or to browse an outline.
 - **Do not edit with it.** It is read-only and returns no anchors.
 - **Do not tune `partition_lines` / `offset_ratio` speculatively.**
-  Keep the defaults (400 / 0). `offset_ratio` only expands the leaf
+  Keep the defaults (400 / 0) in single-line mode. `offset_ratio` only expands the leaf
   by `floor(offset_ratio * partition_lines)` lines on each side; it
   is not a retention or overlap fix.
 
@@ -54,15 +54,15 @@ scopefolio_read(
   #   floor(offset_ratio * partition_lines) on each side. `line` and
   #   `span` are mutually exclusive.
   partition_lines: target leaf size (optional, default 400),
-  offset_ratio: expansion ratio (optional, default 0)
+  offset_ratio: expansion ratio (single-line: optional, default 0; span: required, no default yet)
 )
 ```
 
 Multi-line mode is for when `grep` shows an approximate span
 rather than a single target line: pass the span as estimated and
-let the buffer absorb the uncertainty. Keep the default
-`offset_ratio = 0` unless the task calls for slack — the buffer
-default is still being calibrated.
+let the buffer absorb the uncertainty. `offset_ratio` is required
+in span mode (its default is not yet fixed): pass an explicit
+value, e.g. 0.05 or 0.1, based on how uncertain the estimate is.
 
 Output:
 
@@ -100,6 +100,7 @@ the edit tool by the shape of the edit:
 |---|---|
 | `FILE_NOT_FOUND` | Check the path. |
 | `INVALID_LINE` | The line is outside the file — re-run `grep` and use its line number. |
+| `INVALID_SPAN` | The span is out of range or reversed — re-check the estimate against `grep` results. |
 | `INVALID_PARTITION_LINES` | `partition_lines` must be ≥ 1. |
 | `INVALID_OFFSET_RATIO` | `offset_ratio` must be finite and ≥ 0. |
 | `IO_ERROR: ...` | Unreadable file or non-UTF-8 content; check the file. |

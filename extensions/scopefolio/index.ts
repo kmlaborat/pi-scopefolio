@@ -28,6 +28,7 @@ import {
   readFileSpan,
   render,
 } from "../../src/core/index.ts";
+import { appendUsageLog } from "./log.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -116,13 +117,25 @@ export default function (pi: ExtensionAPI) {
       required: ["file"],
     } as unknown as TSchema,
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const startedAt = Date.now();
       const { file } = params as { file: string };
       const span = (params as { span?: [number, number] }).span;
       const line = (params as { line?: number }).line;
+      const logBase = {
+        mode: span ? ("span" as const) : ("line" as const),
+        file,
+        line,
+        span,
+
+        partition_lines: (params as { partition_lines?: number }).partition_lines ?? DEFAULT_PARTITION_LINES,
+        offset_ratio: (params as { offset_ratio?: number }).offset_ratio ?? DEFAULT_OFFSET_RATIO,
+      };
       if (span && line !== undefined) {
+        appendUsageLog({ ...logBase, ok: false, error: "MUTUALLY_EXCLUSIVE", duration_ms: Date.now() - startedAt });
         throw new Error("scopefolio_read: `line` and `span` are mutually exclusive");
       }
       if (!span && line === undefined) {
+        appendUsageLog({ ...logBase, ok: false, error: "MISSING_LINE", duration_ms: Date.now() - startedAt });
         throw new Error("scopefolio_read: `line` is required when `span` is omitted");
       }
       const partition_lines =
@@ -130,6 +143,7 @@ export default function (pi: ExtensionAPI) {
       const offset_ratio =
         (params as { offset_ratio?: number }).offset_ratio;
       if (span && offset_ratio === undefined) {
+        appendUsageLog({ ...logBase, ok: false, error: "MISSING_OFFSET_RATIO", duration_ms: Date.now() - startedAt });
         throw new Error("scopefolio_read: offset_ratio is required in span mode (no default yet)");
       }
       const effectiveOffsetRatio = offset_ratio ?? DEFAULT_OFFSET_RATIO;
@@ -141,6 +155,16 @@ export default function (pi: ExtensionAPI) {
         const result = span
           ? await readFileSpan(filePath, span[0], span[1], partition_lines, effectiveOffsetRatio)
           : await readFileScope(filePath, line as number, partition_lines, effectiveOffsetRatio);
+        appendUsageLog({
+          ...logBase,
+          ok: true,
+          partition_lines,
+          offset_ratio: effectiveOffsetRatio,
+          start_line: result.startLine,
+          end_line: result.endLine,
+          lines_returned: result.endLine - result.startLine + 1,
+          duration_ms: Date.now() - startedAt,
+        });
         return {
           content: [{ type: "text", text: render(file, result) }],
           details: {
@@ -151,10 +175,18 @@ export default function (pi: ExtensionAPI) {
           },
         };
       } catch (error) {
+        appendUsageLog({
+          ...logBase,
+          ok: false,
+          partition_lines,
+          offset_ratio: effectiveOffsetRatio,
+          error: error instanceof ScopeFolioError ? error.code : String(error),
+          duration_ms: Date.now() - startedAt,
+        });
         if (error instanceof ScopeFolioError) {
           // Preserve the core error code (FILE_NOT_FOUND, INVALID_LINE,
-          // INVALID_PARTITION_LINES, INVALID_OFFSET_RATIO, IO_ERROR: ...)
-          // in the tool error message.
+          // INVALID_SPAN, INVALID_PARTITION_LINES, INVALID_OFFSET_RATIO,
+          // IO_ERROR: ...) in the tool error message.
           throw new Error(`scopefolio_read: ${error.message}`);
         }
         throw error;
